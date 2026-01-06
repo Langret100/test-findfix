@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>📊 틀린 표 찾기</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #e8f4f8 0%, #d4e7ed 100%);
+            min-height: 100vh;
+            color: #333;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: linear-gradient(90deg, #5b86e5 0%, #36d1dc 100%);
+            padding: 6px 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+        }
+
+        .header h1 {
+            font-size: 0.95rem;
+            color: #fff;
+            white-space: nowrap;
+        }
+
+        .stats {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .stat-item {
+            color: #fff;
+            font-size: 0.85rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .stat-item .icon {
+            font-size: 0.75rem;
+        }
+
+        .timer { color: #fff700; }
+        .timer.warning {
+            color: #ff4757;
+            animation: pulse 0.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .fullscreen-toggle {
+            background: rgba(255,255,255,0.3);
+            border: none;
+            padding: 4px 8px;
+            border-radius: 6px;
+            color: white;
+            cursor: pointer;
+            font-size: 1rem;
+        }
+
+        .main-container {
+            display: flex;
+            height: calc(100vh - 42px);
+            padding: 6px;
+            gap: 6px;
+        }
+
+        .panel {
+            flex: 1;
+            background: rgba(255,255,255,0.9);
+            border-radius: 10px;
+            padding: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.5);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-title {
+            font-size: 0.85rem;
+            margin-bottom: 6px;
+            padding-bottom: 4px;
+            border-bottom: 2px solid #e0e0e0;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: #444;
+            flex-shrink: 0;
+        }
+
+        .badge {
+            background: linear-gradient(90deg, #2ed573, #1abc9c);
+            padding: 2px 8px;
+            border-radius: 8px;
+            font-size: 0.65rem;
+            font-weight: bold;
+            color: #fff;
+        }
+        .badge.error {
+            background: linear-gradient(90deg, #ff6b6b, #ee5a24);
+        }
+
+        /* 표 - 화면에 맞추면서 글씨 크게 */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .data-table thead, .data-table tbody {
+            display: contents;
+        }
+
+        .data-table tr {
+            display: flex;
+            flex: 1;
+        }
+
+        .data-table th, .data-table td {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            border: 1px solid #ddd;
+            position: relative;
+            font-size: 1.25rem;
+            font-weight: 600;
+            padding: 4px;
+        }
+
+        .data-table th {
+            background: #5b86e5;
+            color: #fff;
+            font-weight: 700;
+            font-size: 1.15rem;
+            flex: none;
+            height: auto;
+            padding: 8px 4px;
+        }
+        
+        .data-table thead tr {
+            flex: none;
+        }
+
+        .data-table td {
+            background: #f9f9f9;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .data-table td:hover {
+            background: #e3f2fd;
+        }
+
+        .data-table td.found {
+            background: #c8f7c5 !important;
+        }
+
+        /* 그림그래프 - 화면에 맞추면서 글씨 크게 */
+        .pictograph-container {
+            padding: 4px;
+            background: #f5f5f5;
+            border-radius: 8px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .pictograph-row {
+            display: flex;
+            align-items: center;
+            padding: 4px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+            background: #fff;
+            margin: 2px 0;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .pictograph-row:hover {
+            background: #e3f2fd;
+        }
+
+        .pictograph-row.found {
+            background: #c8f7c5;
+        }
+
+        .pictograph-label {
+            min-width: 50px;
+            font-weight: 700;
+            font-size: 1.1rem;
+            color: #333;
+        }
+
+        .pictograph-icons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1px;
+            margin-left: 6px;
+            flex: 1;
+            font-size: 1rem;
+            overflow: hidden;
+        }
+
+        .pictograph-value {
+            min-width: 40px;
+            text-align: right;
+            font-weight: bold;
+            color: #5b86e5;
+            margin-left: 6px;
+            font-size: 1.2rem;
+        }
+
+        .pictograph-legend {
+            text-align: center;
+            padding: 4px;
+            background: #fff;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            color: #666;
+            flex-shrink: 0;
+        }
+
+        /* 차트 */
+        .chart-box {
+            background: #fafafa;
+            border-radius: 8px;
+            padding: 6px;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .chart-box canvas {
+            max-height: 100%;
+            max-width: 100%;
+        }
+
+        /* 마커 - X만 또는 V만 */
+        .marker {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            animation: markerPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes markerPop {
+            0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
+            50% { transform: translate(-50%, -50%) scale(1.3); }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+
+        .marker.correct {
+            font-size: 48px;
+            color: #2ed573;
+            font-weight: bold;
+            text-shadow: 0 2px 10px rgba(46, 213, 115, 0.7), 0 0 3px #fff;
+        }
+
+        .marker.wrong {
+            font-size: 48px;
+            color: #ff4757;
+            font-weight: bold;
+            text-shadow: 0 2px 10px rgba(255, 71, 87, 0.7), 0 0 3px #fff;
+            animation: markerPop 0.4s ease, fadeOut 0.3s ease 0.8s forwards;
+        }
+
+        @keyframes fadeOut {
+            to { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+        }
+
+        /* 모달 */
+        .modal {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            padding: 15px;
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #fff 0%, #f0f4f8 100%);
+            padding: 25px;
+            border-radius: 16px;
+            text-align: center;
+            border: 2px solid #5b86e5;
+            animation: popIn 0.4s ease;
+            max-width: 340px;
+            width: 100%;
+            color: #333;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.8); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .modal-content h2 {
+            font-size: 1.6rem;
+            margin-bottom: 12px;
+            color: #5b86e5;
+        }
+
+        .modal-content p {
+            font-size: 0.95rem;
+            margin-bottom: 15px;
+            line-height: 1.5;
+            color: #555;
+        }
+
+        .btn {
+            background: linear-gradient(90deg, #5b86e5 0%, #36d1dc 100%);
+            border: none;
+            padding: 10px 25px;
+            font-size: 0.95rem;
+            color: white;
+            border-radius: 20px;
+            cursor: pointer;
+            margin: 4px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(91, 134, 229, 0.4);
+        }
+
+        .score-display { color: #5b86e5; font-weight: bold; }
+        .hidden { display: none !important; }
+
+        /* 콤보 */
+        .combo {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2.2rem;
+            font-weight: bold;
+            color: #ff9f43;
+            text-shadow: 0 0 20px rgba(255, 159, 67, 0.8), 2px 2px 0 #fff;
+            animation: comboAnim 0.8s ease-out forwards;
+            z-index: 1500;
+            pointer-events: none;
+        }
+
+        @keyframes comboAnim {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.4); }
+            100% { transform: translate(-50%, -70%) scale(1); opacity: 0; }
+        }
+
+        /* 반응형 */
+        @media (max-width: 700px) {
+            .main-container {
+                flex-direction: column;
+                height: calc(100vh - 42px);
+                padding: 4px;
+                gap: 4px;
+            }
+            .panel { 
+                min-height: 0;
+                flex: 1;
+                padding: 6px;
+            }
+            .panel-title {
+                font-size: 0.8rem;
+                margin-bottom: 4px;
+                padding-bottom: 3px;
+            }
+            .data-table th, .data-table td {
+                font-size: 1.2rem;
+            }
+            .data-table th {
+                font-size: 1rem;
+                padding: 6px 2px;
+            }
+            .pictograph-label { font-size: 1rem; min-width: 45px; }
+            .pictograph-value { font-size: 1.15rem; min-width: 35px; }
+            .pictograph-icons { font-size: 0.9rem; }
+        }
+
+        @media (max-width: 400px) {
+            .header h1 { font-size: 0.85rem; }
+            .stat-item { font-size: 0.8rem; }
+            .marker.correct, .marker.wrong { font-size: 36px; }
+            .data-table th, .data-table td {
+                font-size: 1.1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📊 틀린 표 찾기</h1>
+        <div class="stats">
+            <div class="stat-item">
+                <span class="icon">⏱</span>
+                <span class="timer" id="timer">1:00</span>
+            </div>
+            <div class="stat-item">
+                <span class="icon">🎯</span>
+                <span id="found">0</span>/<span id="total">3</span>
+            </div>
+            <div class="stat-item">
+                <span class="icon">⭐</span>
+                <span id="score">0</span>
+            </div>
+            <button class="fullscreen-toggle" id="fullscreenToggle" onclick="toggleFullscreen()">⛶</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <div class="panel" id="leftPanel">
+            <h2 class="panel-title" id="leftTitle">📋 정답 <span class="badge">정답</span></h2>
+            <div id="leftContent" style="flex:1; display:flex; flex-direction:column; min-height:0; overflow:hidden;"></div>
+        </div>
+        <div class="panel" id="rightPanel">
+            <h2 class="panel-title" id="rightTitle">📊 오류 <span class="badge error">오류</span></h2>
+            <div id="rightContent" style="flex:1; display:flex; flex-direction:column; min-height:0; overflow:hidden;"></div>
+        </div>
+    </div>
+
+    <div id="startModal" class="modal">
+        <div class="modal-content">
+            <h2>📊 틀린 표 찾기</h2>
+            <p>왼쪽(정답)과 오른쪽(오류)을 비교해서<br>틀린 부분을 찾아주세요!</p>
+            <p style="font-size: 0.85rem; opacity: 0.8;">
+                ✓ 제한시간: 1분<br>
+                ✓ 찾아야 할 차이: 3개
+            </p>
+            <button class="btn" onclick="startGame()">🎮 게임 시작</button>
+        </div>
+    </div>
+
+    <div id="resultModal" class="modal hidden">
+        <div class="modal-content">
+            <h2 id="resultTitle">🎉 성공!</h2>
+            <p id="resultMessage">모든 차이점을 찾았습니다!</p>
+            <p>획득 점수: <span class="score-display" id="earnedScore">0</span>점</p>
+            <button class="btn" onclick="nextLevel()">다음 레벨 ▶</button>
+            <button class="btn" onclick="restartGame()">🔄 처음부터</button>
+        </div>
+    </div>
+
+    <script>
+        // 오디오
+        let audioCtx = null;
+        let bgmInterval = null;
+
+        // 게임 상태
+        const game = {
+            level: 1,
+            score: 0,
+            found: 0,
+            total: 3,
+            timeLeft: 60,
+            timer: null,
+            differences: [],
+            foundList: [],
+            correctData: [],
+            wrongData: [],
+            labels: [],
+            dataLabel: '',
+            chartLeft: null,
+            chartRight: null,
+            mode: '',
+            markers: [],
+            wrongCount: 0  // 오답 횟수
+        };
+
+        // 카테고리 데이터
+        const categories = [
+            { labels: ['1월', '2월', '3월', '4월', '5월', '6월'], name: '월별 매출' },
+            { labels: ['월', '화', '수', '목', '금'], name: '요일별 방문자' },
+            { labels: ['A반', 'B반', 'C반', 'D반', 'E반'], name: '반별 평균점수' },
+            { labels: ['사과', '바나나', '오렌지', '포도', '딸기'], name: '과일 판매량' },
+            { labels: ['1학년', '2학년', '3학년', '4학년', '5학년'], name: '학년별 학생수' },
+            { labels: ['빨강', '파랑', '노랑', '초록', '보라'], name: '색상별 선호도' }
+        ];
+
+        const pictIcons = ['🍎', '⭐', '❤️', '🔵', '🟢', '📦'];
+
+        // 게임 모드들
+        const tableGraphModes = ['table-barV', 'table-line', 'table-barH', 'pict-barV', 'pict-line'];
+        const graphGraphModes = ['barV-barH', 'barV-line', 'barH-line', 'line-lineStep'];
+        let tableGraphStreak = 0;
+
+        // 색상 스키마
+        const colorSchemes = {
+            blue: {
+                bg: ['rgba(91,134,229,0.7)', 'rgba(54,209,220,0.7)', 'rgba(100,149,237,0.7)', 'rgba(65,105,225,0.7)', 'rgba(70,130,180,0.7)', 'rgba(30,144,255,0.7)'],
+                border: 'rgba(91,134,229,1)'
+            },
+            orange: {
+                bg: ['rgba(255,159,64,0.7)', 'rgba(255,99,71,0.7)', 'rgba(255,127,80,0.7)', 'rgba(255,140,0,0.7)', 'rgba(255,69,0,0.7)', 'rgba(220,20,60,0.7)'],
+                border: 'rgba(255,159,64,1)'
+            },
+            green: {
+                bg: ['rgba(46,213,115,0.7)', 'rgba(0,206,201,0.7)', 'rgba(32,178,170,0.7)', 'rgba(60,179,113,0.7)', 'rgba(0,128,128,0.7)', 'rgba(34,139,34,0.7)'],
+                border: 'rgba(46,213,115,1)'
+            }
+        };
+
+        // 오디오 초기화
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // 효과음
+        function playSound(type) {
+            if (!audioCtx) return;
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            
+            if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523, now);
+                osc.frequency.setValueAtTime(659, now + 0.1);
+                osc.frequency.setValueAtTime(784, now + 0.2);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now);
+                osc.stop(now + 0.25);
+            } else if (type === 'win') {
+                [523, 659, 784, 1047].forEach((f, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.type = 'sine';
+                    o.frequency.setValueAtTime(f, now + i * 0.12);
+                    g.gain.setValueAtTime(0.2, now + i * 0.12);
+                    g.gain.linearRampToValueAtTime(0.01, now + i * 0.12 + 0.25);
+                    o.start(now + i * 0.12);
+                    o.stop(now + i * 0.12 + 0.25);
+                });
+            } else if (type === 'lose') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(350, now);
+                osc.frequency.linearRampToValueAtTime(150, now + 0.4);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            }
+        }
+
+        // 전체화면 토글
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {});
+            } else {
+                document.exitFullscreen();
+            }
+        }
+        
+        document.addEventListener('fullscreenchange', () => {
+            document.getElementById('fullscreenToggle').textContent = document.fullscreenElement ? '✕' : '⛶';
+        });
+
+        // BGM - 평화롭고 가벼운 멜로디
+        function startBGM() {
+            if (!audioCtx || bgmInterval) return;
+            
+            const playMelody = () => {
+                if (!audioCtx) return;
+                
+                // 밝고 평화로운 아르페지오
+                const notes = [
+                    392, 523, 659, 523, 392, 523, 659, 523,  // G C E C G C E C
+                    440, 523, 659, 523, 440, 523, 659, 523   // A C E C A C E C
+                ];
+                const now = audioCtx.currentTime;
+                
+                notes.forEach((freq, i) => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.3);
+                    
+                    gain.gain.setValueAtTime(0, now + i * 0.3);
+                    gain.gain.linearRampToValueAtTime(0.04, now + i * 0.3 + 0.05);
+                    gain.gain.linearRampToValueAtTime(0.02, now + i * 0.3 + 0.15);
+                    gain.gain.linearRampToValueAtTime(0, now + i * 0.3 + 0.28);
+                    
+                    osc.start(now + i * 0.3);
+                    osc.stop(now + i * 0.3 + 0.3);
+                });
+            };
+            
+            playMelody();
+            bgmInterval = setInterval(playMelody, 4800);
+        }
+        
+        function stopBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        // 데이터 생성
+        function generateData() {
+            const catIdx = Math.floor(Math.random() * categories.length);
+            const cat = categories[catIdx];
+            game.labels = [...cat.labels];
+            game.dataLabel = cat.name;
+            game.currentIcon = pictIcons[catIdx % pictIcons.length];
+
+            const minVal = 10 + game.level * 5;
+            const maxVal = 40 + game.level * 15;
+
+            game.correctData = game.labels.map(() => 
+                Math.floor(Math.random() * (maxVal - minVal)) + minVal
+            );
+
+            game.wrongData = [...game.correctData];
+
+            game.differences = [];
+            game.foundList = [];
+            const used = new Set();
+
+            while (game.differences.length < game.total) {
+                const idx = Math.floor(Math.random() * game.labels.length);
+                if (used.has(idx)) continue;
+                used.add(idx);
+
+                const orig = game.correctData[idx];
+                const isIncrease = Math.random() > 0.5;
+                if (isIncrease) {
+                    game.wrongData[idx] = Math.round(orig * (2.0 + Math.random() * 0.5));
+                } else {
+                    game.wrongData[idx] = Math.max(5, Math.round(orig * (0.4 + Math.random() * 0.2)));
+                }
+
+                game.differences.push({
+                    index: idx,
+                    label: game.labels[idx],
+                    correct: orig,
+                    wrong: game.wrongData[idx],
+                    found: false
+                });
+            }
+
+            // 모드 선택
+            if (tableGraphStreak >= 2) {
+                game.mode = graphGraphModes[Math.floor(Math.random() * graphGraphModes.length)];
+                tableGraphStreak = 0;
+            } else {
+                const allModes = [...tableGraphModes, ...graphGraphModes];
+                game.mode = allModes[Math.floor(Math.random() * allModes.length)];
+                if (tableGraphModes.includes(game.mode)) {
+                    tableGraphStreak++;
+                } else {
+                    tableGraphStreak = 0;
+                }
+            }
+        }
+
+        // 표 렌더링
+        function renderTable(container, data, clickable) {
+            let html = `<table class="data-table">
+                <thead><tr><th>항목</th><th>${game.dataLabel}</th></tr></thead>
+                <tbody>`;
+            
+            game.labels.forEach((label, i) => {
+                const found = game.foundList.includes(i);
+                html += `<tr>
+                    <td>${label}</td>
+                    <td class="${found ? 'found' : ''}" 
+                        onclick="handleClick(${i}, event)"
+                        data-idx="${i}">${data[i]}</td>
+                </tr>`;
+            });
+            
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+
+        // 그림그래프 렌더링
+        function renderPictograph(container, data, clickable) {
+            const icon = game.currentIcon;
+            const maxVal = Math.max(...data);
+            const iconVal = Math.max(1, Math.ceil(maxVal / 10));
+
+            let html = '<div class="pictograph-container">';
+            
+            game.labels.forEach((label, i) => {
+                const found = game.foundList.includes(i);
+                const count = Math.round(data[i] / iconVal);
+                html += `<div class="pictograph-row ${found ? 'found' : ''}" 
+                            onclick="handleClick(${i}, event)"
+                            data-idx="${i}">
+                    <span class="pictograph-label">${label}</span>
+                    <div class="pictograph-icons">${icon.repeat(count)}</div>
+                    <span class="pictograph-value">${data[i]}</span>
+                </div>`;
+            });
+
+            html += `<div class="pictograph-legend">${icon} = ${iconVal}</div></div>`;
+            container.innerHTML = html;
+        }
+
+        // 차트 렌더링
+        function renderChart(container, data, chartType, colorScheme, clickable) {
+            container.innerHTML = `<div class="chart-box"><canvas id="canvas_${Date.now()}_${Math.random().toString(36)}"></canvas></div>`;
+            const canvas = container.querySelector('canvas');
+            
+            const colors = colorSchemes[colorScheme];
+            const isHorizontal = chartType === 'barH';
+            const isLine = chartType === 'line' || chartType === 'lineStep';
+            const isStep = chartType === 'lineStep';
+            
+            const config = {
+                type: isLine ? 'line' : 'bar',
+                data: {
+                    labels: game.labels,
+                    datasets: [{
+                        label: game.dataLabel,
+                        data: data,
+                        backgroundColor: isLine ? colors.border.replace('1)', '0.2)') : colors.bg,
+                        borderColor: isLine ? colors.border : colors.bg.map(c => c.replace('0.7', '1')),
+                        borderWidth: isLine ? 3 : 2,
+                        tension: isStep ? 0 : 0.4,
+                        stepped: isStep ? 'middle' : false,
+                        pointRadius: isLine ? 8 : 0,
+                        pointHoverRadius: isLine ? 12 : 0,
+                        pointBackgroundColor: colors.border,
+                        fill: isLine
+                    }]
+                },
+                options: {
+                    indexAxis: isHorizontal ? 'y' : 'x',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(0,0,0,0.08)' },
+                            ticks: { color: '#333', font: { size: 15, weight: 'bold' } }
+                        },
+                        x: {
+                            beginAtZero: isHorizontal,
+                            grid: { color: 'rgba(0,0,0,0.08)' },
+                            ticks: { color: '#333', font: { size: 15, weight: 'bold' } }
+                        }
+                    },
+                    onClick: (e, els) => {
+                        if (els.length > 0) {
+                            handleClick(els[0].index, e.native);
+                        }
+                    }
+                }
+            };
+
+            return new Chart(canvas, config);
+        }
+
+        // 게임 화면 렌더링
+        function renderGame() {
+            const leftContent = document.getElementById('leftContent');
+            const rightContent = document.getElementById('rightContent');
+            const leftTitle = document.getElementById('leftTitle');
+            const rightTitle = document.getElementById('rightTitle');
+
+            if (game.chartLeft) { game.chartLeft.destroy(); game.chartLeft = null; }
+            if (game.chartRight) { game.chartRight.destroy(); game.chartRight = null; }
+            clearMarkers();
+
+            const [leftType, rightType] = game.mode.split('-');
+
+            const typeNames = {
+                'table': '📋 표',
+                'pict': '🎨 그림그래프',
+                'barV': '📊 세로막대',
+                'barH': '📊 가로막대',
+                'line': '📈 선그래프',
+                'lineStep': '📉 계단그래프'
+            };
+
+            leftTitle.innerHTML = `${typeNames[leftType]} <span class="badge">정답</span>`;
+            
+            if (leftType === 'table') {
+                renderTable(leftContent, game.correctData, false);
+            } else if (leftType === 'pict') {
+                renderPictograph(leftContent, game.correctData, false);
+            } else if (leftType === 'barV') {
+                game.chartLeft = renderChart(leftContent, game.correctData, 'barV', 'blue', false);
+            } else if (leftType === 'barH') {
+                game.chartLeft = renderChart(leftContent, game.correctData, 'barH', 'blue', false);
+            } else if (leftType === 'line') {
+                game.chartLeft = renderChart(leftContent, game.correctData, 'line', 'blue', false);
+            }
+
+            rightTitle.innerHTML = `${typeNames[rightType]} <span class="badge error">오류</span>`;
+            
+            const rightColor = (rightType === 'barH' || rightType === 'lineStep') ? 'green' : 'orange';
+            
+            if (rightType === 'barV') {
+                game.chartRight = renderChart(rightContent, game.wrongData, 'barV', rightColor, true);
+            } else if (rightType === 'barH') {
+                game.chartRight = renderChart(rightContent, game.wrongData, 'barH', rightColor, true);
+            } else if (rightType === 'line') {
+                game.chartRight = renderChart(rightContent, game.wrongData, 'line', rightColor, true);
+            } else if (rightType === 'lineStep') {
+                game.chartRight = renderChart(rightContent, game.wrongData, 'lineStep', rightColor, true);
+            }
+        }
+
+        // 클릭 처리
+        function handleClick(index, event) {
+            const diff = game.differences.find(d => d.index === index);
+
+            // 오른쪽 패널에서 해당 인덱스의 위치 찾기
+            const rightPanel = document.getElementById('rightPanel');
+            const rightContent = document.getElementById('rightContent');
+            let markerX, markerY;
+            
+            // 오른쪽 패널에서 해당 요소 찾기
+            const rightElement = rightContent.querySelector(`[data-idx="${index}"]`);
+            if (rightElement) {
+                const rect = rightElement.getBoundingClientRect();
+                markerX = rect.left + rect.width / 2;
+                markerY = rect.top + rect.height / 2;
+            } else {
+                // 차트인 경우 - 차트에서 해당 포인트 위치 계산
+                if (game.chartRight) {
+                    const meta = game.chartRight.getDatasetMeta(0);
+                    if (meta.data[index]) {
+                        const point = meta.data[index];
+                        const canvas = rightContent.querySelector('canvas');
+                        const canvasRect = canvas.getBoundingClientRect();
+                        markerX = canvasRect.left + point.x;
+                        markerY = canvasRect.top + point.y;
+                    }
+                }
+            }
+            
+            // 위치를 못 찾으면 클릭 위치 사용
+            if (!markerX || !markerY) {
+                if (event.clientX !== undefined) {
+                    markerX = event.clientX;
+                    markerY = event.clientY;
+                } else {
+                    markerX = window.innerWidth * 0.75;
+                    markerY = window.innerHeight / 2;
+                }
+            }
+
+            if (diff && !diff.found) {
+                diff.found = true;
+                game.foundList.push(index);
+                game.found++;
+                game.score += Math.ceil(game.timeLeft * 10);
+
+                playSound('correct');
+                showCorrectMarker(markerX, markerY);
+                updateUI();
+
+                if (game.found > 1) showCombo(game.found);
+
+                if (game.found >= game.total) {
+                    playSound('win');
+                    setTimeout(() => showResult(true), 700);
+                }
+            } else if (!diff) {
+                playSound('wrong');
+                showWrongMarker(markerX, markerY);
+                game.wrongCount++;
+                
+                // 오답 2번이면 게임오버
+                if (game.wrongCount >= 2) {
+                    setTimeout(() => showResult(false, true), 500);
+                }
+            }
+        }
+
+        // 정답 마커 (V만)
+        function showCorrectMarker(x, y) {
+            const marker = document.createElement('div');
+            marker.className = 'marker correct';
+            marker.textContent = '✓';
+            marker.style.left = x + 'px';
+            marker.style.top = y + 'px';
+            document.body.appendChild(marker);
+            game.markers.push(marker);
+        }
+
+        // 오답 마커 (X만)
+        function showWrongMarker(x, y) {
+            const marker = document.createElement('div');
+            marker.className = 'marker wrong';
+            marker.textContent = '✗';
+            marker.style.left = x + 'px';
+            marker.style.top = y + 'px';
+            document.body.appendChild(marker);
+            setTimeout(() => marker.remove(), 1100);
+        }
+
+        function clearMarkers() {
+            game.markers.forEach(m => { if (m.parentNode) m.remove(); });
+            game.markers = [];
+        }
+
+        // 콤보
+        function showCombo(n) {
+            const el = document.createElement('div');
+            el.className = 'combo';
+            el.textContent = `${n} COMBO! 🔥`;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        // UI 업데이트
+        function updateUI() {
+            document.getElementById('found').textContent = game.found;
+            document.getElementById('total').textContent = game.total;
+            document.getElementById('score').textContent = game.score;
+
+            const min = Math.floor(game.timeLeft / 60);
+            const sec = game.timeLeft % 60;
+            const timerEl = document.getElementById('timer');
+            timerEl.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
+            timerEl.classList.toggle('warning', game.timeLeft <= 10);
+        }
+
+        // 타이머
+        function startTimer() {
+            game.timer = setInterval(() => {
+                game.timeLeft--;
+                updateUI();
+                if (game.timeLeft <= 0) {
+                    clearInterval(game.timer);
+                    playSound('lose');
+                    showResult(false);
+                }
+            }, 1000);
+        }
+
+        // 결과
+        function showResult(success, wrongOut = false) {
+            clearInterval(game.timer);
+            stopBGM();
+
+            const modal = document.getElementById('resultModal');
+            const title = document.getElementById('resultTitle');
+            const msg = document.getElementById('resultMessage');
+            const earned = document.getElementById('earnedScore');
+
+            if (success) {
+                const bonus = game.timeLeft * 5;
+                game.score += bonus;
+                title.textContent = '🎉 성공!';
+                msg.innerHTML = `모든 차이점 발견!<br>시간 보너스: +${bonus}점`;
+            } else if (wrongOut) {
+                title.textContent = '❌ 게임 오버!';
+                msg.innerHTML = `오답 2회로 실패!<br>${game.found}/${game.total}개 발견`;
+            } else {
+                title.textContent = '⏰ 시간 초과!';
+                msg.innerHTML = `${game.found}/${game.total}개 발견`;
+            }
+
+            earned.textContent = game.score;
+            modal.classList.remove('hidden');
+            document.getElementById('score').textContent = game.score;
+        }
+
+        // 게임 시작
+        function startGame() {
+            initAudio();
+            document.getElementById('startModal').classList.add('hidden');
+            startBGM();
+            resetLevel();
+        }
+
+        // 레벨 리셋
+        function resetLevel() {
+            clearInterval(game.timer);
+            game.found = 0;
+            game.timeLeft = 60;
+            game.foundList = [];
+            game.wrongCount = 0;  // 오답 카운트 초기화
+            clearMarkers();
+
+            generateData();
+            renderGame();
+            updateUI();
+            startTimer();
+        }
+
+        // 다음 레벨
+        function nextLevel() {
+            document.getElementById('resultModal').classList.add('hidden');
+            game.level++;
+            if (game.level > 5) {
+                game.total = Math.min(5, 3 + Math.floor((game.level - 5) / 2));
+            }
+            startBGM();
+            resetLevel();
+        }
+
+        // 재시작
+        function restartGame() {
+            document.getElementById('resultModal').classList.add('hidden');
+            game.level = 1;
+            game.score = 0;
+            game.total = 3;
+            startBGM();
+            resetLevel();
+        }
+    </script>
+</body>
+</html>
